@@ -64,13 +64,17 @@ Scope: test execution before Java 25 / Spring Boot 4 migration.
 
 ## time-travel-saga
 - Prerequisites: JDK 21+, Docker running.
-- Infra startup command: Planned.
-- App startup commands: Planned.
-- Happy-path test command: Planned.
-- Failure-path test command: Planned.
-- Resume/recovery command: Planned.
-- Teardown command: Planned.
-- Expected outputs: Planned.
+- Infra startup command: `docker compose up -d`.
+- App startup commands:
+  - `mvn -pl order-placement spring-boot:run`
+  - `mvn -pl payment spring-boot:run`
+  - `mvn -pl fulfillment spring-boot:run`
+  - `mvn -pl email spring-boot:run`
+- Happy-path test command: `mvn -pl order-placement test -Dtest=TimeTravelSagaIntegrationTests#happy\\ path\\ reaches\\ EMAIL_OK`.
+- Failure-path test command: `mvn -pl order-placement test -Dtest=TimeTravelSagaIntegrationTests#fulfillment\\ failure\\ leaves\\ workflow\\ failed\\ without\\ compensation`.
+- Resume/recovery command: `mvn -pl order-placement test -Dtest=TimeTravelSagaIntegrationTests#resume\\ converges\\ after\\ transient\\ fulfillment\\ outage`.
+- Teardown command: `docker compose down`.
+- Expected outputs: order-driven sync workflow reaches `EMAIL_OK` on happy path, records `FAILED` on fulfillment failure without compensation side effects, and converges to `EMAIL_OK` after `resume` on transient outage recovery.
 
 ## fantasy-fiction-saga
 - Prerequisites: JDK 21+, Docker running.
