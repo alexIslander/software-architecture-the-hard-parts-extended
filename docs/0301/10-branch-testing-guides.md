@@ -54,13 +54,13 @@ Scope: test execution before Java 25 / Spring Boot 4 migration.
 
 ## fairy-tale-saga
 - Prerequisites: JDK 21+, Docker running.
-- Infra startup command: Planned.
+- Infra startup command: `docker compose up -d`.
 - App startup commands: Planned.
-- Happy-path test command: Planned.
-- Failure-path test command: Planned.
-- Resume/recovery command: Planned.
-- Teardown command: Planned.
-- Expected outputs: Planned.
+- Happy-path test command: `mvn -pl orchestrator test -Dtest=FairyTaleSagaIntegrationTests#happy\\ path\\ reaches\\ EMAIL_OK`.
+- Failure-path test command: `mvn -pl orchestrator test -Dtest=FairyTaleSagaIntegrationTests#fulfillment\\ failure\\ does\\ not\\ trigger\\ compensation`.
+- Resume/recovery command: `mvn -pl orchestrator test -Dtest=FairyTaleSagaIntegrationTests#resume\\ reaches\\ completion\\ after\\ transient\\ fulfillment\\ failure`.
+- Teardown command: `docker compose down`.
+- Expected outputs: orchestrator reaches `EMAIL_OK` on happy path, marks workflow `FAILED` on downstream failure without triggering compensation, and reaches `EMAIL_OK` after `resume` on transient failure recovery.
 
 ## time-travel-saga
 - Prerequisites: JDK 21+, Docker running.
