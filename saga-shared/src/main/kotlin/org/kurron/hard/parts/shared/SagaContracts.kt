@@ -11,6 +11,7 @@ object SagaTopics {
     const val FULFILLMENT_COMPLETED = "fulfillment.completed"
     const val EMAIL_SENT = "email.sent"
     const val FAILURE = "saga.failed"
+    const val COMPENSATION_COMPLETED = "saga.compensation.completed"
 }
 
 enum class WorkflowStatus {
@@ -94,5 +95,14 @@ data class FailureEvent(
     val orderId: UUID,
     val stage: FailureStage,
     val reason: String,
+    val createdAt: Instant
+)
+
+data class CompensationEvent(
+    val eventId: String,
+    val correlationId: String,
+    val orderId: UUID,
+    val compensatedBy: String,
+    val stage: FailureStage,
     val createdAt: Instant
 )

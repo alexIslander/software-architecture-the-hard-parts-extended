@@ -1,6 +1,8 @@
 package org.kurron.hard.parts.order.core
 
+import org.kurron.hard.parts.shared.CompensationEvent
 import org.kurron.hard.parts.shared.FailureEvent
+import org.kurron.hard.parts.shared.FailureStage
 import org.kurron.hard.parts.shared.OrderRecord
 import org.kurron.hard.parts.shared.SagaEvent
 import org.springframework.stereotype.Service
@@ -13,6 +15,7 @@ class OrderDomainService {
     private val orders = ConcurrentHashMap<UUID, OrderRecord>()
     private val processedEventIds = ConcurrentHashMap.newKeySet<String>()
     private val pendingEvents = ConcurrentHashMap<UUID, MutableList<SagaEvent>>()
+    private val compensationByOrder = ConcurrentHashMap<UUID, MutableSet<String>>()
 
     fun create(order: OrderRecord): OrderRecord {
         return orders.computeIfAbsent(order.orderId) { order }
@@ -49,6 +52,31 @@ class OrderDomainService {
             return
         }
         markStatus(event.orderId, "FAILED:${event.stage}")
+    }
+
+    fun applyCompensation(event: CompensationEvent) {
+        if (!processedEventIds.add(event.eventId)) {
+            return
+        }
+        val status = find(event.orderId)?.status ?: return
+        if (!status.startsWith("FAILED:")) {
+            return
+        }
+
+        val stageName = status.substringAfter("FAILED:")
+        val stage = runCatching { FailureStage.valueOf(stageName) }.getOrNull() ?: return
+        val compensatedBy = compensationByOrder.computeIfAbsent(event.orderId) { mutableSetOf() }
+        compensatedBy.add(event.compensatedBy)
+
+        val required = when (stage) {
+            FailureStage.FULFILLMENT -> setOf("payment")
+            FailureStage.EMAIL -> setOf("payment", "fulfillment")
+            else -> emptySet()
+        }
+
+        if (required.isNotEmpty() && compensatedBy.containsAll(required)) {
+            markStatus(event.orderId, "COMPENSATED")
+        }
     }
 
     fun reconcile() {

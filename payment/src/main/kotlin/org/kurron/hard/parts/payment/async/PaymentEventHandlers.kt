@@ -1,6 +1,7 @@
 package org.kurron.hard.parts.payment.async
 
 import org.kurron.hard.parts.payment.core.PaymentDomainService
+import org.kurron.hard.parts.shared.CompensationEvent
 import org.kurron.hard.parts.shared.FailureEvent
 import org.kurron.hard.parts.shared.FailureStage
 import org.kurron.hard.parts.shared.PaymentCommand
@@ -66,6 +67,20 @@ class PaymentEventHandlers(
 
     @RabbitListener(queues = ["payment.failures"])
     fun onFailure(event: FailureEvent) {
-        paymentDomainService.compensationFromFailure(event)
+        val compensation = paymentDomainService.compensationFromFailure(event) ?: return
+        if (compensation.success) {
+            rabbitTemplate.convertAndSend(
+                SagaTopics.EXCHANGE,
+                SagaTopics.COMPENSATION_COMPLETED,
+                CompensationEvent(
+                    eventId = UUID.randomUUID().toString(),
+                    correlationId = event.correlationId,
+                    orderId = event.orderId,
+                    compensatedBy = "payment",
+                    stage = event.stage,
+                    createdAt = Instant.now()
+                )
+            )
+        }
     }
 }

@@ -20,6 +20,9 @@ class RabbitConfiguration {
     fun orderFailureQueue(): Queue = Queue("order.failures", true)
 
     @Bean
+    fun orderCompensationQueue(): Queue = Queue("order.compensations", true)
+
+    @Bean
     fun paymentBinding(orderQueue: Queue, sagaExchange: TopicExchange) =
         BindingBuilder.bind(orderQueue).to(sagaExchange).with(SagaTopics.PAYMENT_PROCESSED)
 
@@ -34,4 +37,8 @@ class RabbitConfiguration {
     @Bean
     fun failureBinding(orderFailureQueue: Queue, sagaExchange: TopicExchange) =
         BindingBuilder.bind(orderFailureQueue).to(sagaExchange).with(SagaTopics.FAILURE)
+
+    @Bean
+    fun compensationBinding(orderCompensationQueue: Queue, sagaExchange: TopicExchange) =
+        BindingBuilder.bind(orderCompensationQueue).to(sagaExchange).with(SagaTopics.COMPENSATION_COMPLETED)
 }

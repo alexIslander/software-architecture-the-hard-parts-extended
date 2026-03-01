@@ -1,6 +1,7 @@
 package org.kurron.hard.parts.fulfillment.async
 
 import org.kurron.hard.parts.fulfillment.core.FulfillmentDomainService
+import org.kurron.hard.parts.shared.CompensationEvent
 import org.kurron.hard.parts.shared.FailureEvent
 import org.kurron.hard.parts.shared.FailureStage
 import org.kurron.hard.parts.shared.FulfillmentCommand
@@ -66,6 +67,20 @@ class FulfillmentEventHandlers(
 
     @RabbitListener(queues = ["fulfillment.failures"])
     fun onFailure(event: FailureEvent) {
-        fulfillment.compensationFromFailure(event)
+        val compensation = fulfillment.compensationFromFailure(event) ?: return
+        if (compensation.success) {
+            rabbitTemplate.convertAndSend(
+                SagaTopics.EXCHANGE,
+                SagaTopics.COMPENSATION_COMPLETED,
+                CompensationEvent(
+                    eventId = UUID.randomUUID().toString(),
+                    correlationId = event.correlationId,
+                    orderId = event.orderId,
+                    compensatedBy = "fulfillment",
+                    stage = event.stage,
+                    createdAt = Instant.now()
+                )
+            )
+        }
     }
 }

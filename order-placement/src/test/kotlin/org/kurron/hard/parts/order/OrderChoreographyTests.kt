@@ -3,6 +3,9 @@ package org.kurron.hard.parts.order
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.kurron.hard.parts.order.core.OrderDomainService
+import org.kurron.hard.parts.shared.CompensationEvent
+import org.kurron.hard.parts.shared.FailureEvent
+import org.kurron.hard.parts.shared.FailureStage
 import org.kurron.hard.parts.shared.OrderRecord
 import org.kurron.hard.parts.shared.SagaEvent
 import java.math.BigDecimal
@@ -47,5 +50,26 @@ class OrderChoreographyTests {
         service.applyEvent(SagaEvent("evt-4", "corr-1", orderId, "email.sent", Instant.now().plusSeconds(60), emptyMap()))
 
         assertEquals("EMAIL_OK", service.find(orderId)?.status)
+    }
+
+    @Test
+    fun `email failure requires multiple compensation acknowledgements`() {
+        val orderId = UUID.randomUUID()
+        service.create(OrderRecord(orderId, "a@b.com", "SKU", BigDecimal.TEN, "EMAIL_OK", "corr-1"))
+
+        service.applyFailure(
+            FailureEvent("fail-1", "corr-1", orderId, FailureStage.EMAIL, "smtp timeout", Instant.now())
+        )
+        assertEquals("FAILED:EMAIL", service.find(orderId)?.status)
+
+        service.applyCompensation(
+            CompensationEvent("comp-1", "corr-1", orderId, "payment", FailureStage.EMAIL, Instant.now())
+        )
+        assertEquals("FAILED:EMAIL", service.find(orderId)?.status)
+
+        service.applyCompensation(
+            CompensationEvent("comp-2", "corr-1", orderId, "fulfillment", FailureStage.EMAIL, Instant.now())
+        )
+        assertEquals("COMPENSATED", service.find(orderId)?.status)
     }
 }

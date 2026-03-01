@@ -4,22 +4,19 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.kurron.hard.parts.fulfillment.async.FulfillmentEventHandlers
 import org.kurron.hard.parts.fulfillment.core.FulfillmentDomainService
+import org.kurron.hard.parts.shared.CompensationEvent
 import org.kurron.hard.parts.shared.FailureEvent
 import org.kurron.hard.parts.shared.FailureStage
+import org.kurron.hard.parts.shared.FulfillmentCommand
 import org.kurron.hard.parts.shared.SagaEvent
 import org.kurron.hard.parts.shared.SagaTopics
-import org.mockito.ArgumentCaptor
-import org.mockito.ArgumentMatchers.eq
-import org.mockito.Mockito.mock
-import org.mockito.Mockito.times
-import org.mockito.Mockito.verify
 import org.springframework.amqp.rabbit.core.RabbitTemplate
 import java.time.Instant
 import java.util.UUID
 
 class FulfillmentEventHandlersTests {
 
-    private val rabbitTemplate = mock(RabbitTemplate::class.java)
+    private val rabbitTemplate = CapturingRabbitTemplate()
     private val domainService = FulfillmentDomainService()
     private val handlers = FulfillmentEventHandlers(domainService, rabbitTemplate)
 
@@ -37,9 +34,9 @@ class FulfillmentEventHandlersTests {
 
         handlers.onPaymentProcessed(event)
 
-        val payloadCaptor = ArgumentCaptor.forClass(Any::class.java)
-        verify(rabbitTemplate, times(1))
-            .convertAndSend(eq(SagaTopics.EXCHANGE), eq(SagaTopics.FULFILLMENT_COMPLETED), payloadCaptor.capture())
+        val published = rabbitTemplate.sent.single()
+        assertEquals(SagaTopics.EXCHANGE, published.exchange)
+        assertEquals(SagaTopics.FULFILLMENT_COMPLETED, published.routingKey)
         assertEquals("COMPLETED", domainService.status(orderId))
     }
 
@@ -58,15 +55,13 @@ class FulfillmentEventHandlersTests {
         handlers.onPaymentProcessed(event)
         handlers.onPaymentProcessed(event)
 
-        val payloadCaptor = ArgumentCaptor.forClass(Any::class.java)
-        verify(rabbitTemplate, times(1))
-            .convertAndSend(eq(SagaTopics.EXCHANGE), eq(SagaTopics.FULFILLMENT_COMPLETED), payloadCaptor.capture())
+        assertEquals(1, rabbitTemplate.sent.size)
     }
 
     @Test
     fun `failure event triggers compensation for email stage`() {
         val orderId = UUID.randomUUID()
-        domainService.reserve(org.kurron.hard.parts.shared.FulfillmentCommand(orderId, "SKU-3", "corr-3", "idem-3"))
+        domainService.reserve(FulfillmentCommand(orderId, "SKU-3", "corr-3", "idem-3"))
         domainService.complete(orderId)
 
         handlers.onFailure(
@@ -80,6 +75,25 @@ class FulfillmentEventHandlersTests {
             )
         )
 
+        val published = rabbitTemplate.sent.single()
+        assertEquals(SagaTopics.EXCHANGE, published.exchange)
+        assertEquals(SagaTopics.COMPENSATION_COMPLETED, published.routingKey)
+        val payload = published.message as CompensationEvent
+        assertEquals("fulfillment", payload.compensatedBy)
         assertEquals("CANCELLED", domainService.status(orderId))
+    }
+}
+
+private data class PublishedMessage(
+    val exchange: String,
+    val routingKey: String,
+    val message: Any
+)
+
+private class CapturingRabbitTemplate : RabbitTemplate() {
+    val sent = mutableListOf<PublishedMessage>()
+
+    override fun convertAndSend(exchange: String, routingKey: String, message: Any) {
+        sent.add(PublishedMessage(exchange, routingKey, message))
     }
 }

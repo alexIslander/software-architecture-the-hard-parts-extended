@@ -84,10 +84,14 @@ Scope: test execution before Java 25 / Spring Boot 4 migration.
 
 ## horror-story-saga
 - Prerequisites: JDK 21+, Docker running.
-- Infra startup command: Planned.
-- App startup commands: Planned.
-- Happy-path test command: Planned.
-- Failure-path test command: Planned.
-- Resume/recovery command: Planned.
-- Teardown command: Planned.
-- Expected outputs: Planned.
+- Infra startup command: `docker compose up -d`.
+- App startup commands:
+  - `mvn -pl order-placement spring-boot:run`
+  - `mvn -pl payment spring-boot:run`
+  - `mvn -pl fulfillment spring-boot:run`
+  - `mvn -pl email spring-boot:run`
+- Happy-path test command: `mvn -pl order-placement test -Dtest=OrderChoreographyTests`.
+- Failure-path test command: `mvn -pl payment,fulfillment test -Dtest=PaymentEventHandlersTests,FulfillmentEventHandlersTests`.
+- Resume/recovery command: `mvn -pl order-placement test -Dtest=OrderChoreographyTests#email\\ failure\\ requires\\ multiple\\ compensation\\ acknowledgements`.
+- Teardown command: `docker compose down`.
+- Expected outputs: failure fan-out triggers distributed compensation events, and order projection reaches `COMPENSATED` only after required rollback acknowledgements are observed.
