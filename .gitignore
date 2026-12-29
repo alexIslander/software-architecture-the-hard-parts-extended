@@ -36,3 +36,6 @@ build/
 skeleton/
 
 *.log
+
+### local notes, kept out of the public repo
+docs/registration-modernization/
